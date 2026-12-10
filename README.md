@@ -5,10 +5,10 @@
 
 <table align="center">
   <tr>
-    <td align="center" width="25%"><a href="https://github.com/UncleDan/py-PenPack"><img src="https://raw.githubusercontent.com/UncleDan/py-Launcher/main/alternative-icons/blu_S_pieno.svg" width="80" alt="py-PenPack"><br><b>py-PenPack</b></a><br>il menu dei programmi, clone Python del menu di winPenPack<br><i>the program menu, a Python clone of the winPenPack menu</i></td>
-    <td align="center" width="25%"><a href="https://github.com/UncleDan/py-Launcher"><img src="https://raw.githubusercontent.com/UncleDan/py-Launcher/main/alternative-icons/verde_O_pieno.svg" width="80" alt="py-Launcher"><br><b>py-Launcher</b></a><br>il launcher che rende portatile un programma<br><i>the launcher that makes a program portable</i></td>
-    <td align="center" width="25%"><a href="https://github.com/UncleDan/py-Software"><img src="https://raw.githubusercontent.com/UncleDan/py-Launcher/main/alternative-icons/arancio_B_pieno.svg" width="80" alt="py-Software"><br><b>py-Software</b></a><br>i progetti dei launcher, uno per programma<br><i>launcher projects, one per program</i></td>
-    <td align="center" width="25%"><a href="https://sourceforge.net/projects/py-penpack/files/"><img src="https://raw.githubusercontent.com/UncleDan/py-Launcher/main/alternative-icons/rosso_R_pieno.svg" width="80" alt="Download"><br><b>Download</b></a><br>i pacchetti pronti su SourceForge<br><i>ready-made packages on SourceForge</i></td>
+    <td align="center" valign="top" width="25%"><a href="https://github.com/UncleDan/py-PenPack"><img src="https://raw.githubusercontent.com/UncleDan/py-Launcher/main/icon/default.svg" width="80" alt="py-PenPack"><br><b>py-PenPack</b></a><br>il menu dei programmi, clone Python del menu di winPenPack<br><i>the program menu, a Python clone of the winPenPack menu</i></td>
+    <td align="center" valign="top" width="25%"><a href="https://github.com/UncleDan/py-Launcher"><img src="https://raw.githubusercontent.com/UncleDan/py-Launcher/main/alternative-icons/verde_O.svg" width="80" alt="py-Launcher"><br><b>py-Launcher</b></a><br>il launcher che rende portatile un programma<br><i>the launcher that makes a program portable</i></td>
+    <td align="center" valign="top" width="25%"><a href="https://github.com/UncleDan/py-Software"><img src="https://raw.githubusercontent.com/UncleDan/py-Launcher/main/alternative-icons/arancio_B.svg" width="80" alt="py-Software"><br><b>py-Software</b></a><br>i progetti dei launcher, uno per programma<br><i>launcher projects, one per program</i></td>
+    <td align="center" valign="top" width="25%"><a href="https://sourceforge.net/projects/py-penpack/files/"><img src="https://raw.githubusercontent.com/UncleDan/py-Launcher/main/alternative-icons/rosso_R.svg" width="80" alt="Download"><br><b>Download</b></a><br>i pacchetti pronti su SourceForge<br><i>ready-made packages on SourceForge</i></td>
   </tr>
 </table>
 
@@ -23,14 +23,17 @@ launchers are built with py-Launcher, a Python clone of X-Launcher 1.5.4; the
 py-PenPack menu, a Python clone of the winPenPack menu, gathers and starts
 them.*
 
-> Basato sul lavoro del progetto [winPenPack](http://www.winpenpack.com/)
-> (Danilo Leggieri, Gabriele Tittonel e winPenPack Development Team); non è un
-> prodotto ufficiale di winPenPack. Codice scritto con l'assistenza di un'IA
-> (Claude) e verificato con test automatici.
+> py-Launcher e py-PenPack sono cloni Python indipendenti di X-Launcher e del
+> menu di winPenPack (winPenPack Net Menu), basati sul lavoro del progetto
+> [winPenPack](http://www.winpenpack.com/) (Danilo Leggieri, Gabriele
+> Tittonel, Roberto Bragaglia e winPenPack Development Team). Non sono prodotti
+> ufficiali di winPenPack. Codice scritto con l'assistenza di un'IA (Claude) e
+> verificato con test automatici.
 >
-> *Based on the work of the winPenPack project; not an official winPenPack
-> product. Code written with the help of an AI (Claude) and checked with
-> automated tests.*
+> *py-Launcher and py-PenPack are independent Python clones of X-Launcher and
+> of the winPenPack menu (winPenPack Net Menu), based on the work of the
+> winPenPack project. They are not official winPenPack products. Code written
+> with the help of an AI (Claude) and checked with automated tests.*
 
 ---
 
