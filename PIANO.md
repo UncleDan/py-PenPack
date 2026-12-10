@@ -172,7 +172,7 @@ build, test e documentazione.
 
 | Fase | Contenuto | Risultato verificabile |
 |---|---|---|
-| M0 | Decisioni aperte; screenshot dell'originale (con .NET 3.5 attivato) come riferimento | elenco delle decisioni, cartella `riferimenti/` |
+| M0 ✅ | Decisioni aperte; screenshot dell'originale come riferimento (fatto il 10/12) | decisioni in §8, cartella [`riferimenti/`](riferimenti/README.md) |
 | M1 | Modello dati: lettura e scrittura di XML e INI, percorsi, import da `winPenPack\` | test: round-trip identico dei 4 XML di esempio |
 | M2 | Finestra principale: albero, avvio, tray, MRU, ricerca, modifica, drag&drop, proprietà | il menu si usa per lanciare i pacchetti py-PenPack |
 | M3 | Opzioni, lingue, backup, esecuzioni automatiche, avvio con Windows | finestra opzioni completa nelle 4 lingue |
