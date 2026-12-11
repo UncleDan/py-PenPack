@@ -9,7 +9,7 @@
     <td align="center" valign="top" width="20%"><a href="https://github.com/pyportapack/py-Launch"><img src="https://raw.githubusercontent.com/pyportapack/py-Launch/1.3.1-branch/alternative-icons/verde_O.svg" width="80" alt="py-Launch"><br><b>py-Launch</b></a><br>il launcher che rende portatile un programma<br><i>the launcher that makes a program portable</i></td>
     <td align="center" valign="top" width="20%"><a href="https://github.com/pyportapack/py-Software"><img src="https://raw.githubusercontent.com/pyportapack/py-Launch/1.3.1-branch/alternative-icons/arancio_B.svg" width="80" alt="py-Software"><br><b>py-Software</b></a><br>i progetti dei launcher, uno per programma<br><i>launcher projects, one per program</i></td>
     <td align="center" valign="top" width="20%"><a href="https://github.com/pyportapack/py-MultiPack"><img src="https://raw.githubusercontent.com/pyportapack/py-Launch/1.3.1-branch/alternative-icons/blu_S.svg" width="80" alt="py-MultiPack"><br><b>py-MultiPack</b></a><br>avvia insieme più suite, con o senza unità virtuali<br><i>starts several suites together, with or without virtual drives</i></td>
-    <td align="center" valign="top" width="20%"><a href="https://sourceforge.net/projects/py-penpack/files/"><img src="https://raw.githubusercontent.com/pyportapack/py-Launch/1.3.1-branch/alternative-icons/rosso_D.svg" width="80" alt="Download"><br><b>Download</b></a><br>i pacchetti pronti su SourceForge<br><i>ready-made packages on SourceForge</i></td>
+    <td align="center" valign="top" width="20%"><a href="https://sourceforge.net/projects/py-portapack/files/"><img src="https://raw.githubusercontent.com/pyportapack/py-Launch/1.3.1-branch/alternative-icons/rosso_D.svg" width="80" alt="Download"><br><b>Download</b></a><br>i pacchetti pronti su SourceForge<br><i>ready-made packages on SourceForge</i></td>
   </tr>
 </table>
 
@@ -56,7 +56,7 @@ clone of the winPenPack menu (winPenPack Net Menu).*
 py-PortaPack Menu sarà il clone Python del menu di winPenPack: lo stesso menu
 ad albero, con icona nella tray, per cercare e avviare i programmi portatili.
 È in fase di progettazione: questo repository ne conterrà i sorgenti. Nel frattempo ogni programma si usa da solo: scarica il
-pacchetto da [SourceForge](https://sourceforge.net/projects/py-penpack/files/),
+pacchetto da [SourceForge](https://sourceforge.net/projects/py-portapack/files/),
 estrailo e avvia `py-<Nome>.exe`.
 
 ### Dove si trova cosa
@@ -77,7 +77,7 @@ py-PortaPack Menu will be the Python clone of the winPenPack menu: the same
 tree menu, with a tray icon, to search and start the portable programs. It is
 being designed: this repository will hold its source.
 In the meantime each program can be used on its own: download the package
-from [SourceForge](https://sourceforge.net/projects/py-penpack/files/),
+from [SourceForge](https://sourceforge.net/projects/py-portapack/files/),
 extract it and run `py-<Name>.exe`.
 
 ### Where to find what
