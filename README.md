@@ -96,6 +96,14 @@ Senza `--root` la suite è la cartella del repository (dove si crea
 `py-PortaPack\`, esclusa da git). Senza PySide6 i test dell'interfaccia vengono
 saltati.
 
+Altri comandi:
+
+| Comando | Risultato |
+|---|---|
+| `build.bat [onefile\|onedir]` | `dist\onefile\py-PortaPack.exe` e/o `dist\onedir\` (exe + `py-PortaPack-runtime\`): senza argomento tutte e due, da confrontare |
+| `packs\build_pack.bat <Pack>` | il pack in `dist\packs\` (vedi [packs/README.md](packs/README.md)) |
+| `python tools\make_update.py` | `dist\update\update.xml.zip`, la lista degli aggiornamenti con l'ultima revisione di ogni pacchetto di py-Software su SourceForge, da caricare in `py-Software/` |
+
 ### Dove si trova cosa
 
 - **py-Launch**: il launcher, gli strumenti di build e la documentazione
@@ -155,6 +163,12 @@ python -m venv .venv
 
 Without `--root` the suite is the repository folder (where `py-PortaPack\` is
 created, ignored by git). Without PySide6 the user interface tests are skipped.
+
+Other commands: `build.bat [onefile|onedir]` builds `dist\onefile\py-PortaPack.exe`
+and/or `dist\onedir\` (both by default, to compare); `packs\build_pack.bat <Pack>`
+builds a pack in `dist\packs\`; `python tools\make_update.py` writes
+`dist\update\update.xml.zip`, the update list with the latest revision of each
+py-Software package on SourceForge, to upload to `py-Software/`.
 
 ### Where to find what
 

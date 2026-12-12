@@ -138,8 +138,17 @@ class TestBuild(unittest.TestCase):
         doc = load_menu(os.path.join(data, 'User', 'py-portapack_launcher', 'py-portapack.xml'))
         cats = doc.root.children
         self.assertEqual([c.text for c in cats], ['Multimedia', 'Internet'])
-        self.assertEqual([i.text for i in cats[1].children], ['Firefox', 'Zen'])
+        self.assertEqual([i.text for i in cats[1].children], ['py-Firefox', 'py-Zen'])
         self.assertEqual(cats[0].children[0].link, 'py-PortaPack\\py-Drive\\py-VideoLAN.exe')
+
+    def test_onedir_runtime_copied(self):
+        build = os.path.join(self.tmp.name, 'onedir')
+        os.makedirs(os.path.join(build, 'py-PortaPack-runtime', 'lang'))
+        exe = os.path.join(build, 'py-PortaPack.exe')
+        with open(exe, 'wb') as f:
+            f.write(b'MZ')
+        target = self.build(self.pack([]), menu_exe=exe)
+        self.assertTrue(os.path.isdir(os.path.join(target, 'py-PortaPack-runtime', 'lang')))
 
     def test_missing_package(self):
         pack = self.pack([('py-VideoLAN', 'Multimedia'), ('py-Chrome', 'Internet')])

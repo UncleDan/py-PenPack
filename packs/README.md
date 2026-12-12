@@ -14,7 +14,7 @@ se il pack li prevede, i programmi presi dai pacchetti di
 | Pack | Contenuto | Stato |
 |---|---|---|
 | **Personal** | solo la struttura pronta: menu e cartelle, senza programmi | pronto (manca l'exe del menu) |
-| **Standard** | struttura e una scelta di programmi liberi | bozza: l'elenco è da decidere |
+| **Standard** | i 23 programmi di winPenPack 4.5.1 (stesso ordine e categorie) | 4 attivi (Firefox, KeePass-1, Thunderbird, VideoLAN); gli altri 19 aspettano il loro progetto in py-Software |
 | Starter | da definire | futuro |
 | Giga | da definire | futuro |
 
@@ -50,7 +50,7 @@ packs\build_pack.bat Standard --packages ..\py-Launch\dist\py-Software
 | Opzione | Significato |
 |---|---|
 | `--packages DIR` | cartella con i pacchetti di `build_custom` di py-Launch (`py-<Nome>_<versione>_win64_rev<N>[_launcher].zip`, anche nelle sottocartelle `py-<Nome>\`); predefinita `dist\py-Software` di `..\py-Launch` (o `..\py-Launcher`). Se ce n'è più d'uno si prende il più recente |
-| `--menu FILE` | `py-PortaPack.exe` da mettere nel pack; predefinito `dist\py-PortaPack.exe` del repository. Finché il build del menu non c'è (fase M6) il pack esce senza exe, con un avviso |
+| `--menu FILE` | `py-PortaPack.exe` da mettere nel pack; predefinito `dist\onefile\py-PortaPack.exe` del repository (`build.bat`); con la build onedir si copia anche `py-PortaPack-runtime\`. Senza exe il pack esce senza menu, con un avviso |
 | `--skip-missing` | salta i pacchetti che non trova invece di fermarsi |
 | `--no-zip` | crea solo la cartella |
 | `--out DIR` | cartella di uscita, predefinita `dist\packs` |
@@ -86,7 +86,7 @@ pack lists them, the programs taken from the
 | Pack | Contents | Status |
 |---|---|---|
 | **Personal** | the ready folder layout only: menu and folders, no programs | ready (the menu executable is still missing) |
-| **Standard** | layout plus a selection of free programs | draft: the list is still to be decided |
+| **Standard** | the 23 programs of winPenPack 4.5.1 (same order and categories) | 4 active (Firefox, KeePass-1, Thunderbird, VideoLAN); the other 19 wait for their py-Software project |
 | Starter | to be defined | future |
 | Giga | to be defined | future |
 
@@ -106,8 +106,9 @@ packs\build_pack.bat Standard --packages ..\py-Launch\dist\py-Software
 
 Options: `--packages DIR` (the py-Launch `build_custom` zips; default
 `dist\py-Software` of `..\py-Launch`, the newest zip wins), `--menu FILE`
-(default `dist\py-PortaPack.exe`; until the menu build exists the pack is
-created without it, with a warning), `--skip-missing`, `--no-zip`, `--out DIR`
+(default `dist\onefile\py-PortaPack.exe` from `build.bat`; with the onedir
+build `py-PortaPack-runtime\` is copied too; without it the pack has no menu,
+with a warning), `--skip-missing`, `--no-zip`, `--out DIR`
 (default `dist\packs`). The result is the `py-PortaPack_<Name>_<Version>_win64\`
 folder and zip: launchers go to `py-PortaPack\py-Drive\`, the `Bin`, `User` and
 `Lib` folders of each package to `py-PortaPack\`, its notes to

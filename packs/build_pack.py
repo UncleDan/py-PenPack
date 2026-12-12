@@ -46,7 +46,8 @@ Opzioni:
   --list           elenca i pack di packs\\ ed esce
   --packages DIR   cartella con i pacchetti (sottocartelle py-<Nome>\\ ammesse)
   --menu FILE      py-PortaPack.exe da mettere nel pack (predefinito
-                   dist\\py-PortaPack.exe del repository, se esiste)
+                   dist\\onefile\\py-PortaPack.exe del repository, se esiste);
+                   con una build onedir si copia anche py-PortaPack-runtime\\
   --skip-missing   salta i pacchetti che non trova invece di fermarsi
   --no-zip         crea solo la cartella
   --out DIR        cartella di uscita (predefinita dist\\packs del repository)
@@ -75,6 +76,7 @@ from py_portapack.model.paths import (  # noqa: E402
 
 PACK_INI = 'pack.ini'
 MENU_EXE = 'py-PortaPack.exe'
+MENU_RUNTIME = 'py-PortaPack-runtime'     # build onedir (build.bat)
 # Cartelle di un pacchetto di build_custom che vanno nella cartella dati
 # della suite (Home, Bin e Lib del cfg dei launcher puntano li').
 PACKAGE_DIRS = ('Bin', 'User', 'Lib')
@@ -231,6 +233,10 @@ def build(pack: Pack, out_dir: str, packages_dir: str | None = None,
 
     if menu_exe:
         shutil.copy2(menu_exe, os.path.join(target, MENU_EXE))
+        # Build onedir: il runtime accanto all'exe va copiato con lui.
+        runtime = os.path.join(os.path.dirname(os.path.abspath(menu_exe)), MENU_RUNTIME)
+        if os.path.isdir(runtime):
+            shutil.copytree(runtime, os.path.join(target, MENU_RUNTIME))
     else:
         log(f'[AVVISO] {MENU_EXE} non trovato: il pack non contiene il menu.')
 
@@ -248,7 +254,9 @@ def build(pack: Pack, out_dir: str, packages_dir: str | None = None,
             log(f'{name}: {os.path.basename(zip_path)}')
             exe = install_package(zip_path, name, layout.data_dir, layout.drive_dir)
             link = ntpath.join(layout.data_name, layout.drive_name, exe)
-            entries.append((category, name[3:], link))
+            # Testo della voce = nome del pacchetto, come X-<Nome> in wPP: la
+            # ricerca degli aggiornamenti confronta il testo con <name> di update.xml.
+            entries.append((category, name, link))
     if entries:
         save_menu(build_menu(entries), layout.menu_file)
     # Senza programmi il menu resta da creare: al primo avvio chiede la lingua
@@ -288,7 +296,7 @@ def main(argv: list[str] | None = None) -> int:
         pack = find_pack(args.pack)
         menu = args.menu
         if menu is None:
-            default = os.path.join(REPO, 'dist', MENU_EXE)
+            default = os.path.join(REPO, 'dist', 'onefile', MENU_EXE)
             menu = default if os.path.isfile(default) else None
         elif not os.path.isfile(menu):
             raise PackError(f'{menu} non trovato')
