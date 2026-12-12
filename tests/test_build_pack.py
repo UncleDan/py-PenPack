@@ -81,6 +81,13 @@ class TestFindPackage(unittest.TestCase):
             self.assertEqual(bp.find_package(tmp, 'py-Zen'), new)
             self.assertIsNone(bp.find_package(tmp, 'py-Chrome'))
 
+    def test_win32(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'py-Cafe_4.0_win32_rev5.zip')
+            with open(path, 'wb'):
+                pass
+            self.assertEqual(bp.find_package(tmp, 'py-Cafe'), path)
+
     def test_name_prefix_is_exact(self):
         with tempfile.TemporaryDirectory() as tmp:
             make_package(tmp, 'py-KeePass-1')
@@ -140,6 +147,39 @@ class TestBuild(unittest.TestCase):
         self.assertEqual([c.text for c in cats], ['Multimedia', 'Internet'])
         self.assertEqual([i.text for i in cats[1].children], ['py-Firefox', 'py-Zen'])
         self.assertEqual(cats[0].children[0].link, 'py-PortaPack\\py-Drive\\py-VideoLAN.exe')
+
+    def test_portable(self):
+        folder = os.path.join(self.pkgs, 'portable', 'KeePassXC')
+        os.makedirs(folder)
+        with zipfile.ZipFile(os.path.join(folder, 'KeePassXC-2.7.12-Win64.zip'), 'w') as zf:
+            zf.writestr('KeePassXC-2.7.12-Win64/KeePassXC.exe', b'MZ')
+            zf.writestr('KeePassXC-2.7.12-Win64/.portable', b'')
+        folder = os.path.join(self.pkgs, 'portable', 'SumatraPDF')
+        os.makedirs(folder)
+        with open(os.path.join(folder, 'SumatraPDF-3.6.1-64.exe'), 'wb') as f:
+            f.write(b'MZ')
+        ini = write_ini(os.path.join(self.tmp.name, 'Prova'),
+                        '[Pack]\nVersion=9\n[Portable]\nKeePassXC=Sicurezza|KeePassXC.exe\n'
+                        'SumatraPDF=Ufficio|SumatraPDF*.exe\n')
+        pack = bp.Pack(ini)
+        self.assertEqual(pack.portable[0], ('KeePassXC', 'Sicurezza', 'KeePassXC.exe'))
+        data = os.path.join(self.build(pack), 'py-PortaPack')
+        self.assertTrue(os.path.isfile(os.path.join(data, 'Bin', 'KeePassXC', '.portable')))
+        self.assertFalse(os.path.exists(os.path.join(data, 'py-Drive', 'KeePassXC.exe')))
+        doc = load_menu(os.path.join(data, 'User', 'py-portapack_launcher', 'py-portapack.xml'))
+        items = {c.text: c.children[0] for c in doc.root.children}
+        self.assertEqual(items['Sicurezza'].text, 'KeePassXC')
+        self.assertEqual(items['Ufficio'].link, 'py-PortaPack\\Bin\\SumatraPDF\\SumatraPDF-3.6.1-64.exe')
+
+    def test_portable_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(bp.PackError):
+                bp.Pack(write_ini(tmp, '[Portable]\nSumatraPDF=Ufficio\n'))
+        ini = write_ini(os.path.join(self.tmp.name, 'Prova'),
+                        '[Portable]\nSumatraPDF=Ufficio|SumatraPDF.exe\n')
+        with self.assertRaises(bp.PackError):
+            self.build(bp.Pack(ini))
+        self.build(bp.Pack(ini), skip_missing=True)
 
     def test_onedir_runtime_copied(self):
         build = os.path.join(self.tmp.name, 'onedir')

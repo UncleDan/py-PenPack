@@ -38,7 +38,7 @@ FILE_URL = f'https://sourceforge.net/projects/{PROJECT}/files/{FOLDER}/{{name}}/
 FOLDER_URL = f'https://sourceforge.net/projects/{PROJECT}/files/{FOLDER}/'
 GROUP = 'PY-SOFTWARE'               # l'originale usa X-SOFTWARE
 
-PACKAGE_RE = re.compile(r'^(py-.+?)_(.+)_win64_rev(\d+)(_launcher)?\.zip$', re.I)
+PACKAGE_RE = re.compile(r'^(py-.+?)_(.+)_win(?:64|32)_rev(\d+)(_launcher)?\.zip$', re.I)
 
 # Categoria e sottocategoria come in update.xml di winPenPack 4.5.1 (in
 # italiano, come la lista originale); i programmi nuovi hanno una voce simile.

@@ -14,9 +14,9 @@ se il pack li prevede, i programmi presi dai pacchetti di
 | Pack | Contenuto | Stato |
 |---|---|---|
 | **Personal** | solo la struttura pronta: menu e cartelle, senza programmi | pronto (manca l'exe del menu) |
-| **Standard** | i 23 programmi di winPenPack 4.5.1 (stesso ordine e categorie) | 4 attivi (Firefox, KeePass-1, Thunderbird, VideoLAN); gli altri 19 aspettano il loro progetto in py-Software |
-| Starter | da definire | futuro |
-| Giga | da definire | futuro |
+| **Standard** | i programmi di winPenPack 4.5.1 (stesso ordine e categorie), con KeePassXC al posto di KeePass-1, Notepad++ al posto di SciTE e in più SumatraPDF; Cafe e MagicMailMonitor restano solo come pacchetti | pronto in locale (pacchetti pubblicati tranne py-Gimp, che non funziona ancora) |
+| **Starter** | 7-Zip, FileZilla, Thunderbird, LibreOffice e SumatraPDF | pronto in locale |
+| Giga | sarà valutato in futuro | — |
 
 Ogni pack ha una cartella con il suo `pack.ini` (impostazioni di build, non
 distribuite), come i progetti di py-Software hanno `build.ini`:
@@ -32,7 +32,16 @@ Description=struttura e una scelta di programmi liberi
 ; py-<Nome>=Categoria del menu (vuota: voce in cima al menu)
 py-VideoLAN=Multimedia
 py-Firefox=Internet
+
+[Portable]
+; <Nome>=Categoria|exe: programmi gia' portatili, senza launcher
+SumatraPDF=Ufficio|SumatraPDF*.exe
 ```
+
+I programmi di `[Portable]` sono già portatili (per esempio SumatraPDF e
+KeePassXC): niente launcher. Lo zip (o l'exe) ufficiale si mette in
+`<packages>\portable\<Nome>\`; il build lo estrae in `Bin\<Nome>\` e la voce
+del menu avvia direttamente l'exe.
 
 Per un pack nuovo basta creare `packs\<Nome>\pack.ini`.
 
@@ -49,7 +58,7 @@ packs\build_pack.bat Standard --packages ..\py-Launch\dist\py-Software
 
 | Opzione | Significato |
 |---|---|
-| `--packages DIR` | cartella con i pacchetti di `build_custom` di py-Launch (`py-<Nome>_<versione>_win64_rev<N>[_launcher].zip`, anche nelle sottocartelle `py-<Nome>\`); predefinita `dist\py-Software` di `..\py-Launch` (o `..\py-Launcher`). Se ce n'è più d'uno si prende il più recente |
+| `--packages DIR` | cartella con i pacchetti di `build_custom` di py-Launch (`py-<Nome>_<versione>_win64|win32_rev<N>[_launcher].zip`, anche nelle sottocartelle `py-<Nome>\`); predefinita `dist\py-Software` di `..\py-Launch` (o `..\py-Launcher`). Se ce n'è più d'uno si prende il più recente |
 | `--menu FILE` | `py-PortaPack.exe` da mettere nel pack; predefinito `dist\onefile\py-PortaPack.exe` del repository (`build.bat`); con la build onedir si copia anche `py-PortaPack-runtime\`. Senza exe il pack esce senza menu, con un avviso |
 | `--skip-missing` | salta i pacchetti che non trova invece di fermarsi |
 | `--no-zip` | crea solo la cartella |
@@ -86,14 +95,18 @@ pack lists them, the programs taken from the
 | Pack | Contents | Status |
 |---|---|---|
 | **Personal** | the ready folder layout only: menu and folders, no programs | ready (the menu executable is still missing) |
-| **Standard** | the 23 programs of winPenPack 4.5.1 (same order and categories) | 4 active (Firefox, KeePass-1, Thunderbird, VideoLAN); the other 19 wait for their py-Software project |
-| Starter | to be defined | future |
-| Giga | to be defined | future |
+| **Standard** | the winPenPack 4.5.1 programs (same order and categories), with KeePassXC instead of KeePass-1, Notepad++ instead of SciTE, plus SumatraPDF; Cafe and MagicMailMonitor stay available as packages only | ready locally (packages published except py-Gimp, which does not work yet) |
+| **Starter** | 7-Zip, FileZilla, Thunderbird, LibreOffice and SumatraPDF | ready locally |
+| Giga | to be evaluated in the future | — |
 
 Each pack has a folder with its `pack.ini` (build settings, not distributed),
 like the py-Software projects have `build.ini`. `[Pack]` holds `Name`,
 `Version` (empty: the menu version) and `Description`; `[Software]` lists
-`py-<Name>=Menu category`. A new pack only needs `packs\<Name>\pack.ini`.
+`py-<Name>=Menu category`; `[Portable]` lists `<Name>=Category|exe` for
+programs that are already portable (for example SumatraPDF and KeePassXC): no
+launcher, the official zip (or exe) in `<packages>\portable\<Name>\` goes into
+`Bin\<Name>\` and the menu item starts the exe directly (`*` allowed when the
+name holds the version). A new pack only needs `packs\<Name>\pack.ini`.
 
 From `Documents\GitHub\py-PortaPack` (64-bit Windows 10/11, Python 3.14,
 standard library only):
