@@ -1,0 +1,115 @@
+# Pack di py-PortaPack
+
+[Italiano](#italiano) · [English](#english)
+
+---
+
+## Italiano
+
+Un pack è la suite pronta da estrarre su una chiavetta o in una cartella, come
+i pack di winPenPack: il menu `py-PortaPack.exe`, le cartelle della suite e,
+se il pack li prevede, i programmi presi dai pacchetti di
+[py-Software](https://github.com/pyportapack/py-Software).
+
+| Pack | Contenuto | Stato |
+|---|---|---|
+| **Personal** | solo la struttura pronta: menu e cartelle, senza programmi | pronto (manca l'exe del menu) |
+| **Standard** | struttura e una scelta di programmi liberi | bozza: l'elenco è da decidere |
+| Starter | da definire | futuro |
+| Giga | da definire | futuro |
+
+Ogni pack ha una cartella con il suo `pack.ini` (impostazioni di build, non
+distribuite), come i progetti di py-Software hanno `build.ini`:
+
+```ini
+[Pack]
+Name=Standard
+; vuota: la versione del menu
+Version=
+Description=struttura e una scelta di programmi liberi
+
+[Software]
+; py-<Nome>=Categoria del menu (vuota: voce in cima al menu)
+py-VideoLAN=Multimedia
+py-Firefox=Internet
+```
+
+Per un pack nuovo basta creare `packs\<Nome>\pack.ini`.
+
+### Creare un pack
+
+Da `Documents\GitHub\py-PortaPack` (Windows 10/11 a 64 bit, Python 3.14; serve
+solo la libreria standard):
+
+```bat
+packs\build_pack.bat --list
+packs\build_pack.bat Personal
+packs\build_pack.bat Standard --packages ..\py-Launch\dist\py-Software
+```
+
+| Opzione | Significato |
+|---|---|
+| `--packages DIR` | cartella con i pacchetti di `build_custom` di py-Launch (`py-<Nome>_<versione>_win64_rev<N>[_launcher].zip`, anche nelle sottocartelle `py-<Nome>\`); predefinita `dist\py-Software` di `..\py-Launch` (o `..\py-Launcher`). Se ce n'è più d'uno si prende il più recente |
+| `--menu FILE` | `py-PortaPack.exe` da mettere nel pack; predefinito `dist\py-PortaPack.exe` del repository. Finché il build del menu non c'è (fase M6) il pack esce senza exe, con un avviso |
+| `--skip-missing` | salta i pacchetti che non trova invece di fermarsi |
+| `--no-zip` | crea solo la cartella |
+| `--out DIR` | cartella di uscita, predefinita `dist\packs` |
+
+Risultato in `dist\packs\`: la cartella `py-PortaPack_<Nome>_<Version>_win64\`
+e lo zip con lo stesso nome.
+
+```
+py-PortaPack.exe                         il menu
+py-PortaPack\
+    Backups\  Bin\  Cache\  Documents\  Downloads\  Lib\  User\
+    py-Drive\py-Launch.cfg               come lo crea il menu
+    py-Drive\py-<Nome>.exe, .ini         i launcher dei pacchetti
+    Bin\<Nome>\  User\<Nome>\  Lib\<Nome>\   dai pacchetti
+    ReadMe\py-<Nome>\                    le note di ogni pacchetto
+    User\py-portapack_launcher\py-portapack.xml   menu con i programmi
+```
+
+Il cfg dei launcher (`Root=..`, `Bin=.\Bin`, `Home=.\$UserName$`) fa trovare ai
+launcher in `py-Drive\` i programmi in `py-PortaPack\Bin\` e le impostazioni in
+`py-PortaPack\User\`. Senza programmi (Personal) il menu non c'è: lo crea
+py-PortaPack al primo avvio, come l'originale.
+
+---
+
+## English
+
+A pack is the ready-to-extract suite for a USB stick or a folder, like the
+winPenPack packs: the `py-PortaPack.exe` menu, the suite folders and, if the
+pack lists them, the programs taken from the
+[py-Software](https://github.com/pyportapack/py-Software) packages.
+
+| Pack | Contents | Status |
+|---|---|---|
+| **Personal** | the ready folder layout only: menu and folders, no programs | ready (the menu executable is still missing) |
+| **Standard** | layout plus a selection of free programs | draft: the list is still to be decided |
+| Starter | to be defined | future |
+| Giga | to be defined | future |
+
+Each pack has a folder with its `pack.ini` (build settings, not distributed),
+like the py-Software projects have `build.ini`. `[Pack]` holds `Name`,
+`Version` (empty: the menu version) and `Description`; `[Software]` lists
+`py-<Name>=Menu category`. A new pack only needs `packs\<Name>\pack.ini`.
+
+From `Documents\GitHub\py-PortaPack` (64-bit Windows 10/11, Python 3.14,
+standard library only):
+
+```bat
+packs\build_pack.bat --list
+packs\build_pack.bat Personal
+packs\build_pack.bat Standard --packages ..\py-Launch\dist\py-Software
+```
+
+Options: `--packages DIR` (the py-Launch `build_custom` zips; default
+`dist\py-Software` of `..\py-Launch`, the newest zip wins), `--menu FILE`
+(default `dist\py-PortaPack.exe`; until the menu build exists the pack is
+created without it, with a warning), `--skip-missing`, `--no-zip`, `--out DIR`
+(default `dist\packs`). The result is the `py-PortaPack_<Name>_<Version>_win64\`
+folder and zip: launchers go to `py-PortaPack\py-Drive\`, the `Bin`, `User` and
+`Lib` folders of each package to `py-PortaPack\`, its notes to
+`py-PortaPack\ReadMe\py-<Name>\`, and a menu listing the programs is written
+to `py-PortaPack\User\py-portapack_launcher\py-portapack.xml`.

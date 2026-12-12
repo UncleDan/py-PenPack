@@ -1,1 +1,5 @@
 *.ico binary
+# Modelli del menu e cfg originali: confrontati byte per byte dai test (CRLF).
+tests/data/* binary
+*.bat text eol=crlf
+*.ini text eol=crlf

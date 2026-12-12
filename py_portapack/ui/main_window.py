@@ -1,0 +1,924 @@
+# -*- coding: utf-8 -*-
+# ------------------------------------------------------------------------------
+#
+#                   py-PortaPack - finestra principale e tray
+#
+# ------------------------------------------------------------------------------
+#
+#  Parte di py-PortaPack, clone Python del winPenPack Net Menu 2.9.71.2372.
+#  Autore originale: Roberto Bragaglia (lordjim60). Copyright originale
+#  (c) 2005-2018 Danilo Leggieri and winPenPack Development Team.
+#  Clone Python (c) 2026 py-PortaPack contributors, modifiche dal dicembre 2026.
+#  Licenza GNU General Public License v3 o successiva (come l'originale):
+#  vedi il file LICENSE o https://www.gnu.org/licenses/.
+#
+#  Deriva da App/Forms/frmMain.vb e dai controller in App/Forms/frmMain/
+#  (TreeController, TabSearchController, TabStatsController, TabAboutController,
+#  NotifyIconController, AbstractMenuProcessor).
+#  Schede: Lista (albero del menu), Cerca, Statistiche, About. I testi
+#  vengono dai file della lingua ([frmMain]), con gli stessi nomi dei controlli
+#  dell'originale.
+#
+#  Comportamento ripreso dall'originale:
+#   - doppio clic o Invio su una voce la avvia; poi, secondo "Azione
+#     all'esecuzione", la finestra si riduce a icona o il programma si chiude;
+#   - con l'icona nella tray la X nasconde la finestra; il menu si salva
+#     sempre all'uscita (e con "Salva lista");
+#   - posizione, dimensione e carattere dell'albero vengono dall'INI;
+#   - il menu della tray ha: Configurazione, Home, Salva lista, le voci del
+#     menu (quelle nascoste con "Nascondi nel menu" restano fuori), i recenti
+#     (in radice o nel sottomenu "Recenti"), Esci;
+#   - la casella di ricerca si svuota quando prende il fuoco; con la ricerca
+#     automatica il pulsante Cerca e' nascosto e si cerca mentre si scrive.
+#
+#  Differenze provvisorie (fasi successive del piano):
+#   - Opzioni (M3), aggiornamenti (M5), installazione ed esportazione di
+#     software (M4), hotkey, collegamenti sul desktop e associazioni (M4)
+#     non ci sono ancora;
+#   - le finestre Proprieta' di programma, categoria e gruppo arrivano nel
+#     prossimo passo di M2: per ora il nome si cambia con F2 e le voci nuove
+#     si scelgono con la finestra di selezione dei file;
+#   - "Sposta elementi" usa anche il trascinamento nell'albero.
+#
+# ------------------------------------------------------------------------------
+"""MainWindow: la finestra del menu con l'albero, la ricerca e l'icona nella tray."""
+
+from __future__ import annotations
+
+import getpass
+import ntpath
+import os
+import platform
+from typing import TYPE_CHECKING
+
+from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer
+from PySide6.QtGui import QAction, QCursor, QFont, QIcon, QKeySequence
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QFileDialog,
+                               QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
+                               QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton,
+                               QSystemTrayIcon, QTableWidget, QTableWidgetItem, QTabWidget,
+                               QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+
+from .. import VERSION
+from ..model.menu import (ActionOnExe, LeafType, MenuComponent, MenuItem, MenuLeaf,
+                          MenuNode, MenuSeparator)
+from ..model.menu_xml import save_menu
+from ..model.options import ACTION_CLICK_SHOW_MENU, ACTION_CLICK_SHOW_WINDOW
+from ..model.search import search_items
+from ..shell import winapi
+from ..shell.launch import ShellError
+from .icons import IconProvider, app_icon
+
+if TYPE_CHECKING:                       # pragma: no cover
+    from ..app import AppContext
+
+FORM = 'frmMain'
+ROLE = Qt.ItemDataRole.UserRole
+SEPARATOR_TEXT = '─' * 12
+HOME_URL = 'https://github.com/pyportapack/py-PortaPack'
+
+
+def count_components(root: MenuNode) -> tuple[int, int]:
+    """TabStatsController: (programmi, categorie); i separatori non contano."""
+    programs = categories = 0
+    for comp in root.walk():
+        if isinstance(comp, MenuNode):
+            categories += 1
+        elif isinstance(comp, MenuLeaf) and comp.leaf_type != LeafType.SEPARATOR:
+            programs += 1
+    return programs, categories
+
+
+class MainWindow(QMainWindow):
+    """frmMain."""
+
+    def __init__(self, ctx: AppContext):
+        super().__init__()
+        self.ctx = ctx
+        self.lang = ctx.lang
+        self.options = ctx.options
+        self.root = ctx.doc.root
+        self.icons = IconProvider(ctx.layout.root_dir)
+        self.clipboard: tuple[str, MenuComponent] | None = None
+        self.quitting = False
+
+        ctx.shell.message = self.show_message
+        ctx.shell.notify = self.show_notice
+        ctx.shell.executed = self.on_executed
+        ctx.mru.changed = self.rebuild_tray_mru
+
+        self.setWindowTitle(self.lang.title(FORM, 'py-PortaPack'))
+        self.setWindowIcon(app_icon())
+        self.tabs = QTabWidget()
+        self.setCentralWidget(self.tabs)
+        self._build_tree_tab()
+        self._build_search_tab()
+        self._build_stats_tab()
+        self._build_about_tab()
+        self._build_tray()
+        self.load_tree()
+        self.apply_options()
+        self.restore_layout()
+
+    # ------------------------------------------------------------------
+    # Testi
+    # ------------------------------------------------------------------
+    def t(self, control: str, default: str, prop: str = 'Text') -> str:
+        return self.lang.text(FORM, control, default, prop)
+
+    def action(self, control: str, default: str, slot, menu: QMenu | None = None,
+               shortcut=None) -> QAction:
+        act = QAction(self.t(control, default), self)
+        act.setObjectName(control)
+        act.triggered.connect(slot)
+        if shortcut is not None:
+            act.setShortcut(QKeySequence(shortcut))
+            act.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        if menu is not None:
+            menu.addAction(act)
+        return act
+
+    # ------------------------------------------------------------------
+    # Scheda Lista
+    # ------------------------------------------------------------------
+    def _build_tree_tab(self) -> None:
+        self.tree = QTreeWidget()
+        self.tree.setHeaderHidden(True)
+        self.tree.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.tree.setDefaultDropAction(Qt.DropAction.MoveAction)
+        self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.tree.setEditTriggers(QAbstractItemView.EditTrigger.EditKeyPressed)
+        self.tree.customContextMenuRequested.connect(self.show_tree_menu)
+        self.tree.itemActivated.connect(lambda item, col: self.run_selected(False))
+        self.tree.itemChanged.connect(self.on_item_renamed)
+        self.tree.model().rowsMoved.connect(lambda *a: QTimer.singleShot(0, self.tree_changed))
+        self.tree.currentItemChanged.connect(lambda *a: self.update_actions())
+        self.tabs.addTab(self.tree, self.t('TabPageList', 'List'))
+
+        m = self.tree_menu = QMenu(self)
+        self.act_run = self.action('tsmAvvio', 'Run', lambda: self.run_selected(False), m)
+        self.act_admin = self.action('tsmAsAdmin', 'Run as Administrator',
+                                     lambda: self.run_selected(True), m)
+        self.act_folder = self.action('tsmOpenProgramFolder', 'Open program folder',
+                                      self.open_selected_folder, m)
+        m.addSeparator()
+        self.action('tsmSaveList', 'Save list', self.save_list_clicked, m)
+        m.addSeparator()
+        edit = m.addMenu(self.t('tsmEditSubMenu', 'Edit'))
+        self.act_copy = self.action('tsmCopyElement', 'Copy', self.copy_selected, edit,
+                                    QKeySequence.StandardKey.Copy)
+        self.act_cut = self.action('tsmCutElement', 'Cut', self.cut_selected, edit,
+                                   QKeySequence.StandardKey.Cut)
+        self.act_paste = self.action('tsmPasteElement', 'Paste', self.paste, edit,
+                                     QKeySequence.StandardKey.Paste)
+        self.act_sort = self.action('tsmSortCategoryItems', 'Sort category items',
+                                    self.sort_selected, m)
+        move = m.addMenu(self.t('tsmTreeFunctions', 'Move items'))
+        self.act_up_level = self.action('tsmTreeBranchUp', 'Upper level',
+                                        self.move_up_level, move)
+        self.act_before = self.action('tsmTreeBranchBefore', 'Before',
+                                      lambda: self.move_sibling(-1), move)
+        self.act_after = self.action('tsmTreeBranchAfter', 'After',
+                                     lambda: self.move_sibling(1), move)
+        m.addSeparator()
+        self.action('tsmAddCategory', 'Add category', self.add_category, m)
+        self.action('tsmAddProgram', 'Add program', self.add_program, m)
+        self.action('tsmAddFolder', 'Add folder', self.add_folder, m)
+        self.act_add_sep = self.action('tsmAddSeparator', 'Add separator', self.add_separator, m)
+        self.act_delete = self.action('tsmDeleteItem', 'Delete', self.delete_selected, m,
+                                      QKeySequence.StandardKey.Delete)
+        for act in (self.act_copy, self.act_cut, self.act_paste, self.act_delete):
+            self.tree.addAction(act)
+
+    def make_item(self, comp: MenuComponent) -> QTreeWidgetItem:
+        """TreeNodeComponent."""
+        item = QTreeWidgetItem()
+        item.setData(0, ROLE, comp)
+        flags = (Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+                 | Qt.ItemFlag.ItemIsDragEnabled)
+        if isinstance(comp, MenuNode):
+            flags |= Qt.ItemFlag.ItemIsDropEnabled | Qt.ItemFlag.ItemIsEditable
+        elif isinstance(comp, MenuSeparator):
+            item.setForeground(0, self.palette().mid())
+        else:
+            flags |= Qt.ItemFlag.ItemIsEditable
+        item.setFlags(flags)
+        self.refresh_item(item)
+        if isinstance(comp, MenuNode):
+            for child in comp.children:
+                item.addChild(self.make_item(child))
+        return item
+
+    def refresh_item(self, item: QTreeWidgetItem) -> None:
+        comp = item.data(0, ROLE)
+        blocked = self.tree.blockSignals(True)
+        if isinstance(comp, MenuSeparator):
+            item.setText(0, SEPARATOR_TEXT)
+        else:
+            item.setText(0, comp.text)
+            item.setToolTip(0, comp.description.replace('\r\n', '\n'))
+            item.setIcon(0, self.icons.icon(comp))
+        self.tree.blockSignals(blocked)
+
+    def load_tree(self) -> None:
+        """TreeController.Load: le categorie partono chiuse."""
+        self.tree.clear()
+        for comp in self.root.children:
+            self.tree.addTopLevelItem(self.make_item(comp))
+        self.tree.collapseAll()
+        self.tree_changed(rebuild_model=False)
+
+    def comp_of(self, item: QTreeWidgetItem | None) -> MenuComponent | None:
+        return None if item is None else item.data(0, ROLE)
+
+    def selected(self) -> MenuComponent | None:
+        return self.comp_of(self.tree.currentItem())
+
+    def rebuild_model(self) -> None:
+        """TreeController.RebuildXMLNodes per tutto l'albero."""
+        def collect(parent_item, node: MenuNode):
+            count = (parent_item.childCount() if parent_item is not None
+                     else self.tree.topLevelItemCount())
+            children = []
+            for i in range(count):
+                it = (parent_item.child(i) if parent_item is not None
+                      else self.tree.topLevelItem(i))
+                comp = it.data(0, ROLE)
+                children.append(comp)
+                if isinstance(comp, MenuNode):
+                    collect(it, comp)
+            node.children[:] = children
+        collect(None, self.root)
+
+    def tree_changed(self, rebuild_model: bool = True) -> None:
+        """Dopo ogni modifica: modello, menu della tray e statistiche."""
+        if rebuild_model:
+            self.rebuild_model()
+        self.rebuild_tray_items()
+        self.update_stats()
+        self.update_actions()
+
+    def update_actions(self) -> None:
+        """ConcreteXxxProcessor.JustEnableItems."""
+        comp = self.selected()
+        is_leaf = isinstance(comp, MenuLeaf) and comp.leaf_type != LeafType.SEPARATOR
+        is_item = isinstance(comp, MenuItem)
+        self.act_run.setEnabled(is_leaf)
+        self.act_admin.setEnabled(is_leaf)
+        self.act_folder.setEnabled(is_item)
+        self.act_copy.setEnabled(is_leaf)
+        self.act_cut.setEnabled(comp is not None)
+        self.act_paste.setEnabled(self.clipboard is not None)
+        self.act_sort.setEnabled(isinstance(comp, MenuNode))
+        self.act_up_level.setEnabled(comp is not None and self.tree.currentItem().parent() is not None)
+        self.act_before.setEnabled(comp is not None)
+        self.act_after.setEnabled(comp is not None)
+        self.act_add_sep.setEnabled(comp is not None)
+        self.act_delete.setEnabled(comp is not None)
+
+    def show_tree_menu(self, pos: QPoint) -> None:
+        self.update_actions()
+        self.tree_menu.exec(self.tree.viewport().mapToGlobal(pos))
+
+    # --- avvio ---------------------------------------------------------
+    def run_selected(self, as_admin: bool) -> None:
+        comp = self.selected()
+        if isinstance(comp, MenuLeaf) and comp.leaf_type != LeafType.SEPARATOR:
+            self.execute_item(comp, as_admin)
+
+    def execute_item(self, leaf: MenuLeaf, as_admin: bool = False) -> None:
+        """frmMain.ExecuteItem."""
+        try:
+            self.ctx.shell.execute(leaf, True, as_admin)
+            if leaf.action_on_exe == ActionOnExe.EXECUTE_AND_HIDE_WPP:
+                self.showMinimized()
+            elif leaf.action_on_exe == ActionOnExe.EXECUTE_AND_CLOSE_WPP:
+                self.quit_app()
+        except ShellError as exc:
+            self.warn(self.lang.message(exc.key, exc.key, *exc.args_))
+        except Exception as exc:          # Message.MsgBoxError
+            QMessageBox.critical(self, self.windowTitle(), str(exc))
+
+    def open_selected_folder(self) -> None:
+        comp = self.selected()
+        if isinstance(comp, MenuItem):
+            self.open_program_folder(comp)
+
+    def open_program_folder(self, item: MenuItem) -> None:
+        try:
+            self.ctx.shell.open_program_folder(item)
+        except ShellError as exc:
+            self.warn(self.lang.message(exc.key, exc.key))
+
+    def on_executed(self, leaf: MenuLeaf) -> None:
+        """ChangesMediator.ShellExecuted -> NotifyIconController (recenti)."""
+        if not leaf.is_not_on_mru:
+            self.ctx.mru.add(leaf)
+
+    # --- modifica ------------------------------------------------------
+    def on_item_renamed(self, item: QTreeWidgetItem, column: int) -> None:
+        comp = item.data(0, ROLE)
+        text = item.text(0).strip()
+        if not text or isinstance(comp, MenuSeparator):
+            self.refresh_item(item)
+            return
+        if text != comp.text:
+            comp.text = text
+            self.rebuild_tray_items()
+
+    def insertion_point(self) -> tuple[QTreeWidgetItem | None, int]:
+        """Dove aggiungere: dentro la categoria scelta, altrimenti dopo la voce."""
+        cur = self.tree.currentItem()
+        if cur is None:
+            return None, self.tree.topLevelItemCount()
+        if isinstance(self.comp_of(cur), MenuNode):
+            return cur, cur.childCount()
+        parent = cur.parent()
+        index = (parent.indexOfChild(cur) if parent is not None
+                 else self.tree.indexOfTopLevelItem(cur))
+        return parent, index + 1
+
+    def insert_component(self, comp: MenuComponent, parent=None, index=None,
+                         edit: bool = False) -> QTreeWidgetItem:
+        if index is None:
+            parent, index = self.insertion_point()
+        item = self.make_item(comp)
+        if parent is None:
+            self.tree.insertTopLevelItem(index, item)
+        else:
+            parent.insertChild(index, item)
+            parent.setExpanded(True)
+        self.tree.setCurrentItem(item)
+        self.tree_changed()
+        if edit:
+            self.tree.editItem(item, 0)
+        return item
+
+    def add_category(self) -> None:
+        """TreeController.CreateCategory: "New Category n"."""
+        _programs, categories = count_components(self.root)
+        self.insert_component(MenuNode(f'New Category {categories + 1}'), edit=True)
+
+    def _new_item(self, path: str) -> MenuItem:
+        base = ntpath.basename(path.rstrip('\\')) or path
+        item = MenuItem(base.rsplit('.', 1)[0] if '.' in base else base)
+        item.link = self.ctx.layout.absolute_to_relative(os.path.normpath(path))
+        return item
+
+    def add_program(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, self.t('tsmAddProgram', 'Add program'),
+                                              self.ctx.layout.data_dir)
+        if path:
+            self.insert_component(self._new_item(path))
+
+    def add_folder(self) -> None:
+        path = QFileDialog.getExistingDirectory(self, self.t('tsmAddFolder', 'Add folder'),
+                                                self.ctx.layout.data_dir)
+        if path:
+            self.insert_component(self._new_item(path))
+
+    def add_separator(self) -> None:
+        """AbstractMenuProcessor.AddSeparator: dopo l'elemento scelto."""
+        cur = self.tree.currentItem()
+        if cur is None:
+            return
+        parent = cur.parent()
+        index = (parent.indexOfChild(cur) if parent is not None
+                 else self.tree.indexOfTopLevelItem(cur))
+        self.insert_component(MenuSeparator(), parent, index + 1)
+
+    def take_item(self, item: QTreeWidgetItem) -> None:
+        parent = item.parent()
+        if parent is None:
+            self.tree.takeTopLevelItem(self.tree.indexOfTopLevelItem(item))
+        else:
+            parent.removeChild(item)
+
+    def delete_selected(self) -> None:
+        cur = self.tree.currentItem()
+        if cur is None:
+            return
+        text = self.lang.message('MSG_ARE_YOU_SURE_TO_DELETE_ITEM',
+                                 "This function doesn't delete files, only the menu "
+                                 'item.\\§Are you sure?')
+        if QMessageBox.question(self, self.windowTitle(), text) != QMessageBox.StandardButton.Yes:
+            return
+        self.remove_from_mru(cur.data(0, ROLE))
+        self.take_item(cur)
+        self.tree_changed()
+
+    def remove_from_mru(self, comp: MenuComponent) -> None:
+        """NodeRemovedNotify: le voci tolte escono anche dai recenti."""
+        comps = [comp] + (list(comp.walk()) if isinstance(comp, MenuNode) else [])
+        for c in comps:
+            if c in self.ctx.mru:
+                self.ctx.mru.remove(c)
+
+    def copy_selected(self) -> None:
+        comp = self.selected()
+        if isinstance(comp, MenuLeaf) and comp.leaf_type != LeafType.SEPARATOR:
+            self.clipboard = ('copy', comp)
+            self.update_actions()
+
+    def cut_selected(self) -> None:
+        comp = self.selected()
+        if comp is not None:
+            self.clipboard = ('cut', comp)
+            self.update_actions()
+
+    def paste(self) -> None:
+        if self.clipboard is None:
+            return
+        mode, comp = self.clipboard
+        if mode == 'copy':
+            new = comp.clone()
+            new.key = MenuComponent().key       # una copia e' un elemento nuovo
+            self.insert_component(new)
+            return
+        source = self.find_item(comp)
+        if source is None:
+            self.clipboard = None
+            return
+        parent, index = self.insertion_point()
+        p = parent
+        while p is not None:                    # non dentro se stessa
+            if p is source:
+                return
+            p = p.parent()
+        if parent is source.parent() and index > self._index(source):
+            index -= 1
+        self.take_item(source)
+        self.clipboard = None
+        if parent is None:
+            self.tree.insertTopLevelItem(index, source)
+        else:
+            parent.insertChild(index, source)
+        self.tree.setCurrentItem(source)
+        self.tree_changed()
+
+    def _index(self, item: QTreeWidgetItem) -> int:
+        parent = item.parent()
+        return (parent.indexOfChild(item) if parent is not None
+                else self.tree.indexOfTopLevelItem(item))
+
+    def find_item(self, comp: MenuComponent) -> QTreeWidgetItem | None:
+        def visit(item):
+            if item.data(0, ROLE) is comp:
+                return item
+            for i in range(item.childCount()):
+                got = visit(item.child(i))
+                if got is not None:
+                    return got
+            return None
+        for i in range(self.tree.topLevelItemCount()):
+            got = visit(self.tree.topLevelItem(i))
+            if got is not None:
+                return got
+        return None
+
+    def sort_selected(self) -> None:
+        """ConcreteCategoryProcessor.SortCategories: per testo (String.CompareTo)."""
+        cur = self.tree.currentItem()
+        if cur is None or not isinstance(self.comp_of(cur), MenuNode):
+            return
+        items = cur.takeChildren()
+        items.sort(key=lambda it: (it.text(0) if not isinstance(self.comp_of(it), MenuSeparator)
+                                   else '').casefold())
+        cur.addChildren(items)
+        self.tree_changed()
+
+    def move_up_level(self) -> None:
+        """Livello superiore: la voce va dopo la sua categoria."""
+        cur = self.tree.currentItem()
+        if cur is None or cur.parent() is None:
+            return
+        parent = cur.parent()
+        grand = parent.parent()
+        index = self._index(parent) + 1
+        parent.removeChild(cur)
+        if grand is None:
+            self.tree.insertTopLevelItem(index, cur)
+        else:
+            grand.insertChild(index, cur)
+        self.tree.setCurrentItem(cur)
+        self.tree_changed()
+
+    def move_sibling(self, step: int) -> None:
+        """Prima / Dopo: scambia la voce con quella vicina."""
+        cur = self.tree.currentItem()
+        if cur is None:
+            return
+        parent = cur.parent()
+        index = self._index(cur)
+        count = parent.childCount() if parent is not None else self.tree.topLevelItemCount()
+        new = index + step
+        if not 0 <= new < count:
+            return
+        expanded = cur.isExpanded()
+        self.take_item(cur)
+        if parent is None:
+            self.tree.insertTopLevelItem(new, cur)
+        else:
+            parent.insertChild(new, cur)
+        cur.setExpanded(expanded)
+        self.tree.setCurrentItem(cur)
+        self.tree_changed()
+
+    def go_tree(self, comp: MenuComponent) -> None:
+        """frmMain.GoTree: mostra la voce nell'albero."""
+        item = self.find_item(comp)
+        if item is not None:
+            self.tabs.setCurrentWidget(self.tree)
+            self.tree.setCurrentItem(item)
+            self.tree.scrollToItem(item)
+
+    # ------------------------------------------------------------------
+    # Scheda Cerca
+    # ------------------------------------------------------------------
+    def _build_search_tab(self) -> None:
+        page = QWidget()
+        box = QVBoxLayout(page)
+        row = QHBoxLayout()
+        self.txt_search = QLineEdit()
+        self.txt_search.installEventFilter(self)
+        self.txt_search.returnPressed.connect(self.search_return)
+        self.txt_search.textChanged.connect(self.search_text_changed)
+        self.automatic_search = False
+        self.btn_search = QPushButton(self.t('btnSearch', 'Search'))
+        self.btn_search.clicked.connect(self.do_search)
+        self.chk_extended = QCheckBox()
+        self.chk_extended.setToolTip(self.t('chkExtendedSearch', 'Extend the search to the '
+                                            'description', 'ToolTipText'))
+        row.addWidget(self.txt_search, 1)
+        row.addWidget(self.chk_extended)
+        row.addWidget(self.btn_search)
+        box.addLayout(row)
+        self.grid = QTableWidget(0, 4)
+        self.grid.setHorizontalHeaderLabels([
+            self.t('Column2', 'Name', 'HeaderText'), self.t('Column3', 'Category', 'HeaderText'),
+            self.t('Column4', 'Version', 'HeaderText'), self.t('Column5', 'Revision', 'HeaderText')])
+        self.grid.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.grid.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.grid.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.grid.verticalHeader().setVisible(False)
+        self.grid.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.grid.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.grid.customContextMenuRequested.connect(self.show_grid_menu)
+        self.grid.cellDoubleClicked.connect(lambda r, c: self.run_found(False))
+        box.addWidget(self.grid, 1)
+        self.found: list[tuple[MenuItem, str]] = []
+        self.search_page = page
+        self.tabs.addTab(page, self.t('TabPageSearch', 'Search'))
+
+        m = self.grid_menu = QMenu(self)
+        self.action('tsmLsvAvvio', 'Run', lambda: self.run_found(False), m)
+        self.action('tsmLsvAsAdmin', 'Run as Administrator', lambda: self.run_found(True), m)
+        self.action('tsmLsvOpenProgramFolder', 'Open program folder', self.open_found_folder, m)
+        m.addSeparator()
+        self.action('tsmLsvSaveList', 'Save list', self.save_list_clicked, m)
+        m.addSeparator()
+        self.action('tsmLsvGoTree', 'Locate in menu', self.goto_found, m)
+
+    def eventFilter(self, obj, event) -> bool:
+        if obj is self.txt_search and event.type() == QEvent.Type.FocusIn:
+            # FEDELTA': m_TxtSearch_Enter svuota la casella.
+            self.txt_search.clear()
+        return super().eventFilter(obj, event)
+
+    def search_text_changed(self, text: str) -> None:
+        """Ricerca automatica (pulsante nascosto) dopo il numero minimo di caratteri."""
+        if (self.automatic_search
+                and len(text) >= self.options.automatic_search_min_character):
+            self.do_search()
+
+    def search_return(self) -> None:
+        if not self.automatic_search:
+            self.do_search()
+        else:
+            self.run_found(False)
+
+    def do_search(self) -> None:
+        self.found = search_items(self.root, self.txt_search.text(), self.chk_extended.isChecked())
+        self.grid.setRowCount(len(self.found))
+        for row, (item, category) in enumerate(self.found):
+            cell = QTableWidgetItem(self.icons.icon(item), item.text)
+            cell.setToolTip(item.description.replace('\r\n', '\n'))
+            self.grid.setItem(row, 0, cell)
+            self.grid.setItem(row, 1, QTableWidgetItem(category))
+            # Versione e revisione vengono dall'INI del launcher (M3/M5).
+            self.grid.setItem(row, 2, QTableWidgetItem(''))
+            self.grid.setItem(row, 3, QTableWidgetItem(''))
+        if self.found:
+            self.grid.selectRow(0)
+
+    def found_item(self) -> MenuItem | None:
+        row = self.grid.currentRow()
+        return self.found[row][0] if 0 <= row < len(self.found) else None
+
+    def run_found(self, as_admin: bool) -> None:
+        item = self.found_item()
+        if item is not None:
+            self.execute_item(item, as_admin)
+
+    def open_found_folder(self) -> None:
+        item = self.found_item()
+        if item is not None:
+            self.open_program_folder(item)
+
+    def goto_found(self) -> None:
+        item = self.found_item()
+        if item is not None:
+            self.go_tree(item)
+
+    def show_grid_menu(self, pos: QPoint) -> None:
+        index = self.grid.indexAt(pos)
+        if index.isValid():
+            self.grid.selectRow(index.row())
+        if self.found_item() is not None:
+            self.grid_menu.exec(self.grid.viewport().mapToGlobal(pos))
+
+    # ------------------------------------------------------------------
+    # Scheda Statistiche
+    # ------------------------------------------------------------------
+    def _build_stats_tab(self) -> None:
+        page = QWidget()
+        box = QVBoxLayout(page)
+        system = QGroupBox()
+        f1 = QFormLayout(system)
+        f1.addRow(self.t('lblOfPcName', 'Computer name:'), QLabel(platform.node()))
+        try:
+            user = getpass.getuser()
+        except Exception:                     # pragma: no cover
+            user = ''
+        f1.addRow(self.t('lblOfCurrentUser', 'Current user:'), QLabel(user))
+        drive = QGroupBox(ntpath.splitdrive(self.ctx.layout.root_dir)[0])
+        f2 = QFormLayout(drive)
+        self.lbl_size, self.lbl_used, self.lbl_free = QLabel(), QLabel(), QLabel()
+        f2.addRow(self.t('lblOfDriveSize', 'Size:'), self.lbl_size)
+        f2.addRow(self.t('lblOfUsedSpace', 'Used space:'), self.lbl_used)
+        f2.addRow(self.t('lblOfFreeSpace', 'Free space:'), self.lbl_free)
+        counts = QGroupBox()
+        f3 = QFormLayout(counts)
+        self.lbl_programs, self.lbl_categories, self.lbl_total = QLabel(), QLabel(), QLabel()
+        f3.addRow(self.t('lblOfSwInserted', 'Programs:'), self.lbl_programs)
+        f3.addRow(self.t('lblOfCatInserted', 'Categories:'), self.lbl_categories)
+        f3.addRow(self.t('lblOfTotal', 'Total:'), self.lbl_total)
+        for g in (system, drive, counts):
+            box.addWidget(g)
+        box.addStretch(1)
+        self.stats_page = page
+        self.tabs.addTab(page, self.t('TabPageStats', 'Statistics'))
+
+    def free_space_percent(self) -> int:
+        total, free = winapi.disk_space(self.ctx.layout.root_dir)
+        return round(free * 100 / total) if total else 0
+
+    def update_stats(self) -> None:
+        programs, categories = count_components(self.root)
+        self.lbl_programs.setText(str(programs))
+        self.lbl_categories.setText(str(categories))
+        self.lbl_total.setText(str(programs + categories))
+        total, free = winapi.disk_space(self.ctx.layout.root_dir)
+        mb = lambda n: f'{n / 1048576:,.0f} MB'.replace(',', '.')   # noqa: E731
+        self.lbl_size.setText(mb(total))
+        self.lbl_used.setText(mb(total - free))
+        self.lbl_free.setText(mb(free))
+        if hasattr(self, 'tray'):
+            self.tray.setToolTip(self.lang.message(
+                'DES_NOTIFY_ICON', 'py-PortaPack\\§Programs: {0}\\§Free space: {1}%',
+                programs, self.free_space_percent()))
+
+    # ------------------------------------------------------------------
+    # Scheda About
+    # ------------------------------------------------------------------
+    def _build_about_tab(self) -> None:
+        page = QWidget()
+        box = QVBoxLayout(page)
+        title = QLabel(f'<b>py-PortaPack {VERSION}</b>')
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        box.addWidget(title)
+        about = QLabel(self.t('lblAbout', 'Portable Software Development and Research '
+                              'Environment'))
+        about.setWordWrap(True)
+        about.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        box.addWidget(about)
+        link = QLabel(f'<a href="{HOME_URL}">{HOME_URL}</a>')
+        link.setOpenExternalLinks(True)
+        link.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        box.addWidget(link)
+        notes = QLabel(
+            'Basato su winPenPack Net Menu 2.9.71, ma non affiliato al winPenPack Team.<br>'
+            'Based on winPenPack Net Menu 2.9.71, not affiliated with the winPenPack Team.<br><br>'
+            + self.t('lblDeveloperCredits', 'winPenPack Menu was developed by:')
+            + '<br>Roberto Bragaglia (lordjim60)<br>'
+            '© 2005-2018 Danilo Leggieri and winPenPack Development Team<br><br>'
+            'py-PortaPack © 2026 py-PortaPack contributors<br>'
+            'GNU General Public License v3+')
+        notes.setWordWrap(True)
+        notes.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        box.addWidget(notes)
+        box.addStretch(1)
+        self.tabs.addTab(page, self.t('TabPageAbout', 'About'))
+
+    # ------------------------------------------------------------------
+    # Tray (NotifyIconController)
+    # ------------------------------------------------------------------
+    def _build_tray(self) -> None:
+        self.tray = QSystemTrayIcon(self)
+        path = self.options.tray_icon_path
+        icon = app_icon()
+        if path and os.path.isfile(path):
+            custom = QIcon(path)
+            if not custom.isNull():
+                icon = custom
+        self.tray.setIcon(icon)
+        self.tray.activated.connect(self.tray_activated)
+        m = self.tray_menu = QMenu(self)
+        self.action('tsmNotifyConfig', 'Configuration', self.do_show, m)
+        self.action('tsmNotifyGoWppSite', 'py-PortaPack Home',
+                    lambda: self.ctx.shell.execute_explorer(self.options.wpp_home_page), m)
+        m.addSeparator()
+        self.action('tsmNotifySaveList', 'Save list', self.save_list_clicked, m)
+        self.tray_items_start = m.addSeparator()          # tsmStartItemsPlaceHolder
+        self.tray_mru_start = m.addSeparator()            # tsmStartMRUPlaceHolder
+        self.tray_recents = QMenu(self.t('tsmMRURecents', 'Recents'), m)
+        self.tray_recents_action = m.addMenu(self.tray_recents)
+        self.tray_mru_end = m.addSeparator()              # tsmEndMRUPlaceHolder
+        self.action('tsmNotifyExit', 'Exit', self.quit_app, m)
+        self.tray_item_actions: list[QAction] = []
+        self.tray_mru_actions: list[QAction] = []
+        self.tray.setContextMenu(m)
+
+    def _leaf_action(self, leaf: MenuLeaf, parent) -> QAction:
+        act = QAction(self.icons.icon(leaf), leaf.text.replace('&', '&&'), parent)
+        act.setToolTip(leaf.description)
+        act.triggered.connect(lambda checked=False, l=leaf: self.execute_item(l))
+        return act
+
+    def _fill_tray_menu(self, menu: QMenu, node: MenuNode, before: QAction | None) -> list[QAction]:
+        added = []
+        for comp in node.children:
+            if isinstance(comp, MenuNode):
+                sub = QMenu(comp.text.replace('&', '&&'), menu)
+                sub.setIcon(self.icons.icon(comp))
+                self._fill_tray_menu(sub, comp, None)
+                act = sub.menuAction()
+            elif isinstance(comp, MenuSeparator):
+                act = QAction(menu)
+                act.setSeparator(True)
+            else:
+                act = self._leaf_action(comp, menu)
+                act.setVisible(not comp.hide_software_menu)
+            if before is None:
+                menu.addAction(act)
+            else:
+                menu.insertAction(before, act)
+            added.append(act)
+        return added
+
+    def rebuild_tray_items(self) -> None:
+        if not hasattr(self, 'tray_menu'):
+            return
+        for act in self.tray_item_actions:
+            self.tray_menu.removeAction(act)
+        self.tray_item_actions = self._fill_tray_menu(self.tray_menu, self.root,
+                                                      self.tray_mru_start)
+
+    def rebuild_tray_mru(self) -> None:
+        """m_MRUQueue_Changed: recenti in radice, nel sottomenu o nascosti."""
+        for act in self.tray_mru_actions:
+            self.tray_menu.removeAction(act)
+        self.tray_mru_actions = []
+        self.tray_recents.clear()
+        recent = self.ctx.mru.newest_first()
+        show = self.options.active_mru and bool(recent)
+        sub = self.options.active_sub_menu_mru
+        self.tray_recents_action.setVisible(show and sub)
+        self.tray_mru_end.setVisible(show)
+        if not show:
+            return
+        for leaf in recent:
+            if sub:
+                self.tray_recents.addAction(self._leaf_action(leaf, self.tray_recents))
+            else:
+                act = self._leaf_action(leaf, self.tray_menu)
+                self.tray_menu.insertAction(self.tray_mru_end, act)
+                self.tray_mru_actions.append(act)
+
+    def tray_activated(self, reason) -> None:
+        if reason == QSystemTrayIcon.ActivationReason.DoubleClick:
+            self.do_show()
+        elif reason == QSystemTrayIcon.ActivationReason.Trigger:
+            action = self.options.action_click_left
+            if action == ACTION_CLICK_SHOW_MENU:
+                self.tray_menu.popup(QCursor.pos())
+            elif action == ACTION_CLICK_SHOW_WINDOW:
+                self.do_show()
+
+    # ------------------------------------------------------------------
+    # Finestra
+    # ------------------------------------------------------------------
+    def apply_options(self) -> None:
+        """m_Changes_OptionChangesNotify (la parte che riguarda la finestra)."""
+        o = self.options
+        self.tabs.setTabVisible(self.tabs.indexOf(self.search_page), not o.hide_search)
+        self.tabs.setTabVisible(self.tabs.indexOf(self.stats_page), not o.hide_stats)
+        self.automatic_search = o.automatic_search
+        self.btn_search.setVisible(not o.automatic_search)
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, o.main_on_top)
+        self.ctx.mru.max_size = o.mru_number
+        self.rebuild_tray_mru()
+        self.tray.setVisible(o.active_tray_icon)
+
+    def restore_layout(self) -> None:
+        """COptions.RestoreLayout: posizione, dimensione dell'area interna, carattere."""
+        x, y = self.options.tree_view_location
+        w, h = self.options.tree_view_size
+        screen = QApplication.screenAt(QPoint(x + 20, y + 20)) or QApplication.primaryScreen()
+        area = screen.availableGeometry()
+        w, h = min(w, area.width()), min(h, area.height())
+        x = max(area.left(), min(x, area.right() - w))
+        y = max(area.top(), min(y, area.bottom() - h))
+        self.move(x, y)
+        self.resize(QSize(w, h))
+        name, size = self.options.tree_view_font
+        if name.lower() == 'ms sans serif':
+            name = 'Microsoft Sans Serif'
+        font = QFont(name)
+        font.setPointSizeF(float(size) if size > 0 else 8.0)
+        self.tree.setFont(font)
+
+    def save_layout(self) -> None:
+        if self.isMinimized() or not self.isVisible():
+            return
+        pos = self.pos()
+        self.options.tree_view_location = (pos.x(), pos.y())
+        self.options.tree_view_size = (self.width(), self.height())
+
+    def do_show(self) -> None:
+        """frmMain.doShow."""
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def changeEvent(self, event) -> None:
+        if event.type() == QEvent.Type.ActivationChange:
+            # frmMain_Activated / Deactivate: trasparenza solo se sempre in primo piano.
+            if self.isActiveWindow() or not self.options.main_on_top:
+                self.setWindowOpacity(1.0)
+            else:
+                self.setWindowOpacity(self.options.opacity)
+        super().changeEvent(event)
+
+    def closeEvent(self, event) -> None:
+        """frmMain_FormClosing: con la tray la X nasconde la finestra."""
+        if not self.quitting and self.options.active_tray_icon and self.tray.isVisible():
+            self.save_layout()
+            event.ignore()
+            self.hide()
+            return
+        self.save_layout()
+        event.accept()
+        if not self.quitting:
+            self.quit_app()
+
+    def quit_app(self) -> None:
+        if self.quitting:
+            return
+        self.quitting = True
+        self.save_layout()
+        self.ctx.shutdown()
+        self.tray.hide()
+        QApplication.quit()
+
+    # ------------------------------------------------------------------
+    # Salvataggio e messaggi
+    # ------------------------------------------------------------------
+    def save_all(self) -> None:
+        """MRURefreshSettings + Provider.Save."""
+        self.ctx.mru.save(self.options)
+        save_menu(self.ctx.doc, self.ctx.layout.menu_file)
+
+    def save_list_clicked(self) -> None:
+        try:
+            self.save_all()
+            QMessageBox.information(self, self.windowTitle(),
+                                    self.lang.message('MSG_SAVE_COMPLETED', 'Save completed'))
+        except OSError as exc:
+            QMessageBox.critical(self, self.windowTitle(),
+                                 self.lang.message('MSG_SAVE_ERROR', 'Save error') + '\n' + str(exc))
+
+    def warn(self, text: str) -> None:
+        QMessageBox.warning(self, self.windowTitle(), text)
+
+    def show_message(self, key: str, *args) -> None:
+        defaults = {'MSG_UNABLE_START_APPLICATION': 'Unable to start {0}'}
+        QMessageBox.information(self, self.windowTitle(),
+                                self.lang.message(key, defaults.get(key, key), *args))
+
+    def show_notice(self, key: str, *args) -> None:
+        """NotifyQueuer.Notify: fumetto dall'icona nella tray."""
+        text = self.lang.message(key, key, *args)
+        if self.tray.isVisible():
+            self.tray.showMessage(self.windowTitle(), text, QSystemTrayIcon.MessageIcon.Information)
+
